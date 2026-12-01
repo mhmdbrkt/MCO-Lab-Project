@@ -509,7 +509,7 @@ D50_LOOP:   PSHB
             RTS
 
 ; Required ROM labels
-PWD_Q3      DC.B  1
+PWD_Q3      DC.B  1 ; CHANGE
 PASS      DC.B  'Enter Password'
 OKMSG       DC.B  'CORRECT'
 VALUE_MSG   DC.B  'Val:'
