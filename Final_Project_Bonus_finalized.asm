@@ -26,7 +26,7 @@ ROMStart    EQU   $4000
 
             ORG   RAMStart
 DATA        DS.B  1
-MODE        DS.B  1       ; 1=Task1, 2=Tasks2/3
+TASK_MODE        DS.B  1       ; 1=Task1, 2=Tasks2/3
 TICKS       DS.B  1       ; interrupts in current phase
 STOPFLAG    DS.B  1       ; PB1 requested ending
 OLDMODE     DS.B  1
@@ -57,7 +57,7 @@ _Startup:
 
             CLR   STOPFLAG
             CLR   TICKS
-            CLR   MODE
+            CLR   TASK_MODE
             CLR   OLDMODE
             MOVB  #$FF,PORTB
             MOVB  #$F0,DDRB
@@ -132,7 +132,7 @@ SHOW_OK:    JSR   Delay50
             BNE   SHOW_OK
 
 ; Timer: 500 ms with 2 MHz bus / 16 and MCCNT=62500
-            MOVB  #1,MODE
+            MOVB  #1,TASK_MODE
             CLR   TICKS
             MOVB  #$80,MCFLG
             MOVB  #$C7,MCCTL
@@ -141,7 +141,7 @@ SHOW_OK:    JSR   Delay50
 
 MAIN:       TST   STOPFLAG
             LBNE  TASK4
-            LDAA  MODE
+            LDAA  TASK_MODE
             CMPA  OLDMODE
             BEQ   RUN_CURRENT
             STAA  OLDMODE
@@ -176,7 +176,7 @@ T23_TREE_DONE:
             JSR   Delay2
 
 RUN_CURRENT:
-            LDAA  MODE
+            LDAA  TASK_MODE
             CMPA  #1
             BEQ   DO_TASK1
             JMP   DO_TASK23
@@ -205,7 +205,7 @@ T1_MED2:    CMPA  #192
 T1_FAST:    MOVB  #2,STEPWAIT    ; approximately 100 ms
 T1_WAIT:    TST   STOPFLAG
             LBNE  TASK4
-            LDAA  MODE
+            LDAA  TASK_MODE
             CMPA  #1
             LBNE  MAIN
             JSR   Delay50
@@ -327,20 +327,20 @@ FOREVER:    BRA   FOREVER
 ; MC timer ISR: 20 ticks Task1, 40 ticks Task2+3, repeat
 MYISR1:   MOVB  #$80,MCFLG
             INC   TICKS
-            LDAA  MODE
+            LDAA  TASK_MODE
             CMPA  #1
             BNE   MC_TASK23
             LDAA  TICKS
             CMPA  #20
             BLO   MC_DONE
             CLR   TICKS
-            MOVB  #2,MODE
+            MOVB  #2,TASK_MODE
             BRA   MC_DONE
 MC_TASK23:  LDAA  TICKS
             CMPA  #40
             BLO   MC_DONE
             CLR   TICKS
-            MOVB  #1,MODE
+            MOVB  #1,TASK_MODE
 MC_DONE:    RTI
 
 ; IRQ on PP0, triggered by PB1
@@ -509,7 +509,7 @@ D50_LOOP:   PSHB
             RTS
 
 ; Required ROM labels
-Q3      DC.B  1 
+Q3      DC.B  1 ; CHANGE
 PASS      DC.B  'Enter Password'
 OKMSG       DC.B  'CORRECT'
 VALUE_MSG   DC.B  'Val:'
