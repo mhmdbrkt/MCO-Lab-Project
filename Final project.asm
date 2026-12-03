@@ -1,9 +1,3 @@
-; COE324 Final Project - integrated HCS12 program
-; MC9S12DT256 / APS12DT256SLK, assumed 2 MHz bus
-; AN5 = potentiometer, AN4 = photoresistor/phototransistor
-; PB7..PB4 = active-low LEDs, PB3..PB0 = active-low DIP inputs
-; PA0 = password success LED, PA1 = darkness LED (active-high)
-; PP0 = PB1 external IRQ button
 
             XDEF  Entry, _Startup
             ABSENTRY Entry
@@ -13,7 +7,7 @@ ROMStart    EQU   $4000
 
             ORG   RAMStart
 DATA        DS.B  1
-mode       DS.B  1       ; 1=Task1, 2=Tasks2/3
+mode        DS.B  1       ; 1=Task1, 2=Tasks2/3
 TICKS       DS.B  1       ; interrupts in current phase
 STOPFLAG    DS.B  1       ; PB1 requested ending
 OLDMODE     DS.B  1
@@ -22,7 +16,11 @@ LEDBIT      DS.B  1
 STEPWAIT    DS.B  1
 FRAMEPOS    DS.B  1
 COLPOS      DS.B  1
-
+PWD_Q3      DC.B  1
+PASS        DC.B  'Enter Password'
+CORRECT     DC.B  'CORRECT'
+VALUE_MSG   DC.B  'Val:'
+ENDMSG      DC.B  'Program has Ended'
             ORG   ROMStart
 Entry:
 _Startup:
@@ -52,8 +50,9 @@ _Startup:
             JSR   Delay40
             CLRA
             JSR   SENDSPI
-
-; LCD initialization specified in the lab
+;********************************************
+; LCD initialization already used in the lab
+;********************************************
             LDAA  #$33
             JSR   SENDINST
             LDAA  #$32
@@ -69,8 +68,9 @@ _Startup:
             JSR   SENDINST
             LDAA  #$0E
             JSR   SENDINST
-
-; Password display from PASS via indexed addressing
+;**************************************************
+;Password display from PASS via indexed addressing
+;**************************************************
             LDX   #PASS
             LDY   #5
             JSR   PRINT_CHAR
@@ -92,16 +92,17 @@ WAIT_PWD:   LDAA  PORTB
             LDAA  #$01
             JSR   SENDINST
             JSR   Delay2
-            LDX   #OKMSG
+            LDX   #CORRECT
             LDY   #7
             JSR   PRINT_CHAR
 
-; Keep CORRECT visible for approximately 2 seconds.
-; Interrupts remain masked, and PA0 stays ON.
+;**************************************************************
+;Displaying 'CORRECT' when passwords match
+;**************************************************************
             LDY   #40
-SHOW_OK:    JSR   Delay50
+DISP_COR:   JSR   Delay50
             DEY
-            BNE   SHOW_OK
+            BNE   DISP_COR
 
 ; Timer: 500 ms with 2 MHz bus / 16 and MCCNT=62500
             MOVB  #1,MODE
@@ -200,7 +201,7 @@ T23_DISPLAY:
             LDAA  #$20        ; send ASCII space explicitly
             JSR   SENDDATA
             LDAA  LIGHT        ; write the two hexadecimal digits
-            JSR   HEX_LCD
+            JSR   LCD
             LDAA  #$20        ; clear final LCD character position
             JSR   SENDDATA
             JMP   MAIN
@@ -260,7 +261,10 @@ WAIT200:    BRCLR MCFLG,#$80,WAIT200
             CMPA  #26            ; blank final frame p=25
             BNE   FRAME
 
-; All characters have left the display: shut down permanently.
+;*****************************************************
+;
+;*****************************************************
+
             MOVB  #$00,MCCTL
             LDAA  #$01
             JSR   SENDINST
@@ -271,8 +275,11 @@ WAIT200:    BRCLR MCFLG,#$80,WAIT200
             BCLR  PORTA,#$03
 FOREVER:    BRA   FOREVER
 
-; MC timer ISR: 20 ticks Task1, 40 ticks Task2+3, repeat
-MYISR1:   MOVB  #$80,MCFLG
+;**************************************************************
+;MCCNT Timer for 500 ms
+;**************************************************************
+
+MYISR1:     MOVB  #$80,MCFLG
             INC   TICKS
             LDAA  MODE
             CMPA  #1
@@ -290,7 +297,10 @@ MC_TASK23:  LDAA  TICKS
             MOVB  #1,MODE
 MC_DONE:    RTI
 
-; IRQ on PP0, triggered by PB1
+;**************************************************************
+; PB1 to stop the program
+;**************************************************************
+
 MYISR2:    MOVB  #1,STOPFLAG
             RTI
 
@@ -305,26 +315,32 @@ PRINT_CHAR: LDAA  1,X+
             BNE   PRINT_CHAR
             RTS
 
-; Convert unsigned 8-bit ADC value to ASCII hexadecimal
-HEX_LCD:    PSHA
+;**************************************************************
+; Converting the photoresistor value to ASCII 
+;**************************************************************
+
+LCD:        PSHA
             LSRA
             LSRA
             LSRA
             LSRA
-            BSR   HEX_ASCII
+            BSR   ASCII
             JSR   SENDDATA
             PULA
             ANDA  #$0F
-            BSR   HEX_ASCII
+            BSR   ASCII
             JSR   SENDDATA
             RTS
-HEX_ASCII:  CMPA  #10
-            BLO   HEX_DIGIT
+ASCII:      CMPA  #10
+            BLO   DIGIT
             ADDA  #7
-HEX_DIGIT:  ADDA  #$30
+DIGIT:      ADDA  #$30
             RTS
 
-; SPI/LCD code: matching repository wiring (RS=$40, E=$80)
+;**************************************************************
+; LCD Subroutines
+;**************************************************************
+
 SENDSPI:    BRCLR SPI0SR,#$20,*
             STAA  SPI0DR
 SPI_DONE:   BRCLR SPI0SR,#$80,SPI_DONE
@@ -353,17 +369,14 @@ SENDDATA:   TAB
             ORAA  #$40
             JSR   SENDNIB
             RTS
-SENDNIB:    JSR   SENDSPI       ; E=0
+SENDNIB:    JSR   SENDSPI       
             ORAA  #$80
-            JSR   SENDSPI       ; E=1
+            JSR   SENDSPI        
             ANDA  #$7F
-            JSR   SENDSPI       ; E=0
-            JSR   LCDWAIT       ; short delay per nibble
+            JSR   SENDSPI        
+            JSR   LCDWAIT       
             RTS
 
-; Standard LCD instruction settling delay (conservative).
-; LCD data writes must NOT consume 40ms per nibble, otherwise
-; Task 4 can never show one full 8-character frame per 200ms.
 LCDWAIT:    PSHX
             LDX   #100
 LCD_LOOP:   PSHB
@@ -375,7 +388,6 @@ LCD_LOOP:   PSHB
             PULX
             RTS
 
-; Extra delay after LCD clear, which needs longer than data write.
 Delay2:     PSHY
             LDY   #10
 D2_LOOP:    JSR   LCDWAIT
@@ -383,47 +395,49 @@ D2_LOOP:    JSR   LCDWAIT
             BNE   D2_LOOP
             PULY
             RTS
-
-; ~40ms startup delay at assumed 2MHz bus.
+;**************************************************************
+; 40 ms Delay for the LCD
+;**************************************************************
 Delay40:    PSHX
             LDX   #4231
-D40_LOOP:   PSHB
+AGAIN40:    PSHB
             PULB
             PSHB
             PULB
             PSHB
             PULB
             DEX
-            BNE   D40_LOOP
+            BNE   AGAIN40
             PULX
             RTS
+            
+;**************************************************************
+; 50 ms Delay for interrupts
+;**************************************************************
 
-; ~50ms, based on the same loop timing
 Delay50:    PSHX
             LDX   #5263
-D50_LOOP:   PSHB
+AGAIN50:    PSHB
             PULB
             PSHB
             PULB
             PSHB
             PULB
             DEX
-            BNE   D50_LOOP
+            BNE   AGAIN50
             PULX
             RTS
+;***************************************************************
+;ISR addresses
+;***************************************************************
 
-; Required ROM labels
-PWD_Q3      DC.B  1
-PASS      DC.B  'Enter Password'
-OKMSG       DC.B  'CORRECT'
-VALUE_MSG   DC.B  'Val:'
-ENDMSG      DC.B  'Program has Ended'
-
-            ORG   $FFCA
-            DC.W  MYISR1
-            ORG   $FFF2
-            DC.W  MYISR2
             ORG   $FFFE
             DC.W  Entry
+            
+            ORG   $FFCA
+            DC.W  MYISR1
+            
+            ORG   $FFF2
+            DC.W  MYISR2
+            
             END
-
