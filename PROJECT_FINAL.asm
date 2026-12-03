@@ -108,17 +108,18 @@ _Startup:
             LDY   #8
             JSR   PRINT_CHAR
 
-WAIT_PWD:   LDAA  PORTB
+WAIT_PASSWORD:  
+ LDAA  PORTB
             ANDA  #$0F
             EORA  #$0F         ; active-low DIP -> binary password
             CMPA  PASSWORD
-            BNE   WAIT_PWD
+            BNE   WAIT_PASSWORD
 
             BSET  PORTA,#$01
             LDAA  #$01
             JSR   SENDINST
             JSR   Delay2
-            LDX   #OKMSG
+            LDX   #OK_MESSAGE
             LDY   #7
             JSR   PRINT_CHAR
 
@@ -221,7 +222,7 @@ T23_DARK:   BSET  PORTA,#$02    ; Darkness: LED ON
 T23_DISPLAY:
             LDAA  #$80          ; beginning of LCD first line
             JSR   SENDINST
-            LDX   #VALUE_MSG   ; write "Val:"
+            LDX   #VALUE_MESSAGE   ; write "Val:"
             LDY   #4
             JSR   PRINT_CHAR
             LDAA  #$20        ; send ASCII space explicitly
@@ -271,7 +272,7 @@ COLUMN:     LDAB  FRAMEPOS
             CMPB  #25            ; 8 + 17 characters
             BHS   PUT_SPACE
             SUBB  #8
-            LDX   #ENDMSG
+            LDX   #END_MESSAGE
             ABX
             LDAA  0,X
             BRA   PUT_CHAR
@@ -510,9 +511,9 @@ TREE_PATTERNS DC.B  $01,$03,$07,$17,$1F,$3F
 ; Required ROM labels
 PASSWORD    DC.B  1
 PASS      DC.B  'Enter Password'
-OKMSG       DC.B  'CORRECT'
-VALUE_MSG   DC.B  'Val:'
-ENDMSG      DC.B  'Program has Ended'
+OK_MESSAGE DC.B  'CORRECT'
+VALUE_MESSAGE   DC.B  'Val:'
+END_MESSAGE   DC.B  'Program has Ended'
 
             ORG   $FFCA
             DC.W  MYISR1
